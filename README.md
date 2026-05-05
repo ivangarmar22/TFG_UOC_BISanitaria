@@ -87,23 +87,44 @@ Accede a [http://localhost:3000](http://localhost:3000)
 | Capa | Tecnología |
 |------|-----------|
 | Frontend | Next.js 14 (App Router) + TailwindCSS |
-| Visualizaciones | Recharts + ApexCharts |
-| Estado | Zustand + React Query |
+| Visualizaciones | Recharts |
+| Estado | Zustand (con persist) + TanStack Query |
 | API | Next.js API Routes (REST) |
 | Validación | Zod |
 | Base de datos | PostgreSQL 15 |
 | ETL | Node.js + csv-parse + pg |
 | Contenedores | Docker + Docker Compose |
 
+> **Nota sobre el stack**: la PEC1 contemplaba inicialmente *ApexCharts*
+> y *Pandas* para el ETL. Tras la fase de diseño se optó por mantener
+> *Recharts* (cubre todas las visualizaciones requeridas) y por
+> implementar el ETL en Node.js (mismo runtime que el resto del
+> proyecto, evita una dependencia con Python). *FastAPI + scikit-learn*
+> queda reservado para la PEC4 (modelos de Machine Learning).
+
 ---
 
 ## Páginas del dashboard
 
-- **/** — Resumen ejecutivo con KPIs y semáforos
-- **/dashboard/espera** — Análisis de tiempos de espera (heatmap, ranking)
-- **/dashboard/recursos** — Carga por médico y especialidad
-- **/dashboard/tendencias** — Evolución mensual de indicadores
-- **/dashboard/calidad** — Panel de calidad de datos
+- **/** — Resumen ejecutivo con 7 KPI cards, semáforos con **umbrales
+  configurables** (modal accesible desde el botón «Umbrales»),
+  tendencia mensual y top 5 especialidades por espera.
+- **/dashboard/espera** — Análisis de tiempos de espera con mapa de
+  calor (día × hora), ranking por especialidad y tabla detalle.
+- **/dashboard/recursos** — Carga total por especialidad y top 20
+  médicos con utilización codificada por color.
+- **/dashboard/tendencias** — Evolución mensual: volumen de citas,
+  espera media y tasa de cancelación.
+- **/dashboard/calidad** — Panel de las 4 métricas del datamart
+  (completitud, consistencia, unicidad, frescura).
+
+### Filtros globales
+
+La cabecera permite filtrar todo el dashboard por **rango de fechas**,
+**especialidad**, **médico** y **sala**. Los filtros se persisten en
+el store de Zustand y al cambiarlos React Query invalida y refetcha
+automáticamente las queries afectadas. Al cambiar de especialidad,
+el dropdown de médicos se filtra para mostrar solo los relevantes.
 
 ---
 
@@ -111,14 +132,19 @@ Accede a [http://localhost:3000](http://localhost:3000)
 
 | Endpoint | Descripción |
 |----------|-------------|
-| `GET /api/kpis` | KPIs ejecutivos (espera media, cancelación, atención) |
-| `GET /api/heatmap` | Carga horaria por día de la semana |
-| `GET /api/ranking-espera` | Ranking de espera por especialidad |
-| `GET /api/tendencia` | Evolución mensual de indicadores |
-| `GET /api/carga-medico` | Top 50 médicos por carga |
-| `GET /api/calidad` | Métricas de calidad del datamart |
+| `GET /api/kpis` | KPIs ejecutivos (espera media/máxima, tasas de cancelación y atención, duración media, totales) |
+| `GET /api/heatmap` | Carga horaria por día de la semana (citas atendidas) |
+| `GET /api/ranking-espera` | Ranking de especialidades por espera media |
+| `GET /api/tendencia` | Evolución mensual de citas, espera y cancelación |
+| `GET /api/carga-medico` | Top 50 profesionales por carga + utilización |
+| `GET /api/calidad` | Última evaluación de cada métrica del datamart |
+| `GET /api/medicos` | Catálogo de médicos activos (alimenta el filtro) |
+| `GET /api/salas` | Catálogo de salas activas (alimenta el filtro) |
 
-Todos los endpoints aceptan los parámetros: `fechaInicio`, `fechaFin`, `especialidad`, `medico`.
+Los endpoints con datos de fact_citas aceptan los parámetros opcionales
+`fechaInicio`, `fechaFin`, `especialidad`, `medico` y `sala`. El filtrado
+es validado con Zod en `lib/filters.js` y aplicado mediante consultas
+parametrizadas (sin riesgo de inyección SQL).
 
 ---
 
