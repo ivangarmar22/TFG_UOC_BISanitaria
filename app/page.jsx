@@ -1,7 +1,22 @@
+/**
+ * Página: Resumen Ejecutivo (ruta /)
+ * ---------------------------------------------------------------
+ * Vista de portada del dashboard. Compone:
+ *   - 7 KPI cards con semáforos basados en umbrales configurables
+ *     (espera, cancelación, atención, total citas, duración, etc.)
+ *   - Banner de alerta si la espera media supera el umbral verde
+ *   - Gráfico de tendencia mensual (citas atendidas + espera media
+ *     en doble eje Y)
+ *   - Top 5 de especialidades por espera media
+ *
+ * Esta página es la que más se beneficia de los umbrales del store:
+ * los colores de los KPIs se recalculan en tiempo real cuando el
+ * usuario los modifica desde el modal de configuración.
+ */
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useFilterValues, buildQueryString } from '@/lib/store';
+import { useFilterValues, buildQueryString, useUmbralesStore } from '@/lib/store';
 import { KPICard } from '@/components/KPICard';
 import { Card } from '@/components/Card';
 import { Clock, Calendar, AlertTriangle, CheckCircle2, Users, Activity, XCircle } from 'lucide-react';
@@ -11,33 +26,37 @@ import {
 } from 'recharts';
 import { fmtInt, fmtDec, fmtNum, fmtMin, axisTick, tooltipNum } from '@/lib/format';
 
-function getStatusEspera(min) {
+// Funciones de evaluación de KPIs vs umbrales configurables.
+// Los umbrales vienen del store (persistido en localStorage), de modo que el
+// usuario puede ajustarlos desde el botón "Umbrales" del Header.
+function getStatusEspera(min, umbrales) {
   if (min === null || min === undefined || isNaN(Number(min))) return 'neutral';
   const v = Number(min);
-  if (v <= 15) return 'ok';
-  if (v <= 30) return 'warning';
+  if (v <= umbrales.esperaOk) return 'ok';
+  if (v <= umbrales.esperaWarning) return 'warning';
   return 'critical';
 }
 
-function getStatusCancelacion(pct) {
+function getStatusCancelacion(pct, umbrales) {
   if (pct === null || pct === undefined || isNaN(Number(pct))) return 'neutral';
   const v = Number(pct);
-  if (v <= 10) return 'ok';
-  if (v <= 20) return 'warning';
+  if (v <= umbrales.cancelacionOk) return 'ok';
+  if (v <= umbrales.cancelacionWarning) return 'warning';
   return 'critical';
 }
 
-function getStatusAtencion(pct) {
+function getStatusAtencion(pct, umbrales) {
   if (pct === null || pct === undefined || isNaN(Number(pct))) return 'neutral';
   const v = Number(pct);
-  if (v >= 90) return 'ok';
-  if (v >= 80) return 'warning';
+  if (v >= umbrales.atencionOk) return 'ok';
+  if (v >= umbrales.atencionWarning) return 'warning';
   return 'critical';
 }
 
 export default function ResumenEjecutivo() {
   const filters = useFilterValues();
   const queryString = buildQueryString(filters);
+  const umbrales = useUmbralesStore();
 
   const { data: kpis, isLoading: loadingKpis } = useQuery({
     queryKey: ['kpis', queryString],
@@ -84,7 +103,7 @@ export default function ResumenEjecutivo() {
         </div>
       )}
 
-      {!sinDatos && Number(kpi.espera_media) > 15 && (
+      {!sinDatos && Number(kpi.espera_media) > umbrales.esperaOk && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
           <div>
@@ -92,9 +111,9 @@ export default function ResumenEjecutivo() {
               La espera media supera el umbral objetivo
             </p>
             <p className="text-xs text-amber-700 mt-1">
-              La espera media actual es de {fmtMin(kpi.espera_media)}, por encima del objetivo de
-              15 min. Revisa el análisis de espera para identificar las especialidades más
-              afectadas.
+              La espera media actual es de {fmtMin(kpi.espera_media)}, por encima del objetivo de{' '}
+              {fmtMin(umbrales.esperaOk)}. Revisa el análisis de espera para identificar las
+              especialidades más afectadas.
             </p>
           </div>
         </div>
@@ -106,7 +125,7 @@ export default function ResumenEjecutivo() {
           valor={fmtNum(kpi.espera_media, 1)}
           unidad="min"
           descripcion={`Máxima: ${fmtNum(kpi.espera_maxima, 1)} min`}
-          status={getStatusEspera(Number(kpi.espera_media))}
+          status={getStatusEspera(Number(kpi.espera_media), umbrales)}
           icono={Clock}
         />
         <KPICard
@@ -114,7 +133,7 @@ export default function ResumenEjecutivo() {
           valor={fmtNum(kpi.tasa_cancelacion, 2)}
           unidad="%"
           descripcion={`${fmtInt(kpi.canceladas)} citas canceladas`}
-          status={getStatusCancelacion(Number(kpi.tasa_cancelacion))}
+          status={getStatusCancelacion(Number(kpi.tasa_cancelacion), umbrales)}
           icono={XCircle}
         />
         <KPICard
@@ -122,7 +141,7 @@ export default function ResumenEjecutivo() {
           valor={fmtNum(kpi.tasa_atencion, 2)}
           unidad="%"
           descripcion={`${fmtInt(kpi.atendidas)} citas atendidas`}
-          status={getStatusAtencion(Number(kpi.tasa_atencion))}
+          status={getStatusAtencion(Number(kpi.tasa_atencion), umbrales)}
           icono={CheckCircle2}
         />
         <KPICard

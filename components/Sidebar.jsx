@@ -1,9 +1,21 @@
+/**
+ * Sidebar: navegación principal del dashboard.
+ *
+ * El componente lee la ruta activa con usePathname() (App Router de
+ * Next 14) para resaltar el ítem correspondiente, evitando tener que
+ * propagar el path desde fuera. Los iconos vienen de lucide-react,
+ * elegida por su tamaño reducido (tree-shakeable) frente a alternativas
+ * como react-icons.
+ */
 'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Clock, Users, TrendingUp, Activity, FileText, Database } from 'lucide-react';
+import { LayoutDashboard, Clock, Users, TrendingUp, Activity, Database } from 'lucide-react';
 
+// Estructura única de las páginas del dashboard. Si se añaden nuevas
+// vistas (p.ej. predicciones de ML en PEC4) basta con extender este
+// array; el componente las renderiza automáticamente.
 const NAV_ITEMS = [
   { href: '/', label: 'Resumen ejecutivo', icon: LayoutDashboard },
   { href: '/dashboard/espera', label: 'Análisis de espera', icon: Clock },

@@ -1,3 +1,15 @@
+/**
+ * Root layout de la aplicación (App Router de Next 14).
+ *
+ * Define la estructura común de todas las páginas:
+ *   - Sidebar fija a la izquierda con navegación
+ *   - Header con filtros globales en la parte superior
+ *   - Área principal con scroll vertical donde se renderizan las
+ *     páginas (children) según la ruta
+ *
+ * QueryProvider envuelve el árbol completo para que React Query esté
+ * disponible en cualquier componente cliente del dashboard.
+ */
 import './globals.css';
 import { Sidebar } from '@/components/Sidebar';
 import { Header } from '@/components/Header';

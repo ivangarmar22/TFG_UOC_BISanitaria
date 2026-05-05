@@ -1,3 +1,14 @@
+/**
+ * Página: Análisis de recursos (ruta /dashboard/recursos)
+ * ---------------------------------------------------------------
+ * Vista para detectar desigualdades en la carga de trabajo:
+ *   - Distribución de citas por especialidad y nº de profesionales
+ *   - Top 20 médicos por carga, con color según utilización
+ *
+ * El cálculo de utilización_pct se hace en el backend
+ * (/api/carga-medico): tiempo atendiendo / capacidad teórica.
+ * Aquí solo lo visualizamos con la escala de color adecuada.
+ */
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
@@ -9,10 +20,12 @@ import {
 } from 'recharts';
 import { fmtInt, fmtNum, axisTick, tooltipNum } from '@/lib/format';
 
+// Umbrales calibrados para el dataset sintético: la mediana real es
+// ~10% y el máximo ~20%. En un escenario con jornadas completas estos
+// valores serían más altos, pero la escala se mantiene coherente:
+// gris → infrautilizado, verde → óptimo, ámbar → alto, rojo →
+// sobrecargado. La interpretación importa más que el valor absoluto.
 function colorUtilizacion(pct) {
-  // Umbrales calibrados para el dataset sintético: la mediana real es ~10% y el máximo ~20%.
-  // En un escenario real con jornadas completas estos valores serían más altos, pero la
-  // escala se mantiene coherente: gris = baja, verde = óptima, ámbar = alta, rojo = sobrecarga.
   const v = Number(pct) || 0;
   if (v < 8) return '#94a3b8';   // gris   — infrautilizado
   if (v <= 14) return '#10b981'; // verde  — óptimo
@@ -29,6 +42,11 @@ export default function AnalisisRecursos() {
     queryFn: () => fetch(`/api/carga-medico?${queryString}`).then((r) => r.json()),
   });
 
+  // Agrupamos en cliente la carga por médico para obtener el total
+  // por especialidad (citas + nº de profesionales). Se hace aquí
+  // porque ya disponemos del Top 50 y evitamos otra llamada al
+  // backend; si el dataset creciera mucho, conviene mover este
+  // agregado a una vista o endpoint propio.
   const porEspecialidad = (cargaMedicos || []).reduce((acc, m) => {
     if (!acc[m.especialidad]) {
       acc[m.especialidad] = { especialidad: m.especialidad, citas: 0, medicos: 0 };

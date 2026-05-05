@@ -6,6 +6,24 @@
 -- Base de datos: PostgreSQL 15+
 -- Autor: Iván García Martín
 -- Última modificación: Abril 2026
+--
+-- Diseño dimensional:
+--   - 1 tabla de hechos (fact_citas) con granularidad «una fila
+--     por cita médica».
+--   - 5 dimensiones conformadas: tiempo, especialidad, médico,
+--     paciente y sala.
+--   - 2 tablas auxiliares de gobierno del dato: etl_log y
+--     data_quality_log.
+--   - 6 vistas analíticas predefinidas que materializan las
+--     consultas más frecuentes del dashboard.
+--
+-- Convenciones:
+--   - Claves surrogate enteras (SERIAL) en todas las dimensiones
+--     para optimizar joins frente a códigos de negocio.
+--   - Códigos de negocio (codigo_paciente, codigo_medico, …) con
+--     UNIQUE para preservar la trazabilidad con el sistema origen.
+--   - CHECK constraints donde tiene sentido (mes 1-12, dia_semana
+--     1-7, sexo M/F) para reforzar la calidad en el propio motor.
 -- ============================================================
 
 -- Eliminar tablas si existen (orden inverso por FK)
@@ -20,7 +38,9 @@ DROP TABLE IF EXISTS data_quality_log CASCADE;
 
 -- ============================================================
 -- DIMENSIÓN: TIEMPO
--- Granularidad: día + franja horaria (mañana/tarde)
+-- Granularidad: día + franja horaria (mañana/tarde).
+-- Pre-calcula atributos derivados (trimestre, dia_semana, festivo,
+-- estación...) para evitar EXTRACT() en cada consulta del dashboard.
 -- ============================================================
 CREATE TABLE dim_tiempo (
     tiempo_id       SERIAL PRIMARY KEY,
@@ -77,6 +97,10 @@ CREATE INDEX idx_dim_medico_especialidad ON dim_medico(especialidad_id);
 
 -- ============================================================
 -- DIMENSIÓN: PACIENTE (anonimizada)
+-- Aplica el principio de minimización del RGPD: no se almacenan
+-- datos identificativos directos (nombre, DNI, dirección). Solo
+-- atributos analíticamente útiles: rango de edad, sexo, código
+-- postal de 3 dígitos y flag crónico.
 -- ============================================================
 CREATE TABLE dim_paciente (
     paciente_id     SERIAL PRIMARY KEY,
@@ -106,7 +130,18 @@ CREATE TABLE dim_sala (
 
 -- ============================================================
 -- TABLA DE HECHOS: CITAS MÉDICAS
--- Granularidad: una fila por cada cita médica
+-- Granularidad: una fila por cada cita médica programada.
+--
+-- Conserva las cinco horas de la cita (citada, llegada, atención,
+-- fin) y las métricas pre-calculadas en la generación
+-- (tiempo_espera_min, duracion_real_min, desviacion, retraso del
+-- paciente, flag cita_retrasada). Pre-calcular evita derivar
+-- métricas en cada consulta y simplifica los SELECT del dashboard.
+--
+-- Los nueve índices cubren los patrones de filtrado más habituales:
+-- por dimensión individual (tiempo, médico, especialidad, sala,
+-- paciente), por fecha, por estado y un compuesto fecha+especialidad
+-- para acelerar las vistas mensuales.
 -- ============================================================
 CREATE TABLE fact_citas (
     cita_id                 SERIAL PRIMARY KEY,
@@ -145,6 +180,11 @@ CREATE INDEX idx_fact_citas_fecha_esp ON fact_citas(fecha_cita, especialidad_id)
 
 -- ============================================================
 -- TABLA DE LOG ETL
+-- Auditoría de cada ejecución del pipeline: cuántos registros se
+-- leyeron, cuántos pasaron las reglas de validación, cuántos se
+-- rechazaron y cuántos se cargaron finalmente, junto con la
+-- duración total. Permite detectar regresiones de calidad o
+-- caídas de rendimiento entre cargas.
 -- ============================================================
 CREATE TABLE etl_log (
     log_id              SERIAL PRIMARY KEY,
@@ -162,6 +202,12 @@ CREATE TABLE etl_log (
 
 -- ============================================================
 -- TABLA DE CALIDAD DE DATOS
+-- Histórico de evaluaciones por (tabla, métrica). Cada ejecución
+-- del ETL inserta una fila por cada métrica evaluada
+-- (completitud, consistencia, unicidad, frescura). El panel de
+-- Calidad muestra la última fila de cada par (DISTINCT ON), lo
+-- que permite mantener histórico para auditorías sin complicar
+-- la consulta del estado actual.
 -- ============================================================
 CREATE TABLE data_quality_log (
     quality_id          SERIAL PRIMARY KEY,
@@ -176,6 +222,11 @@ CREATE TABLE data_quality_log (
 
 -- ============================================================
 -- VISTAS ANALÍTICAS PREDEFINIDAS
+-- Encapsulan las consultas más recurrentes del dashboard. Aunque
+-- los endpoints de la API ejecutan SELECTs propios para soportar
+-- filtros parametrizados, estas vistas sirven de referencia y
+-- pueden usarse desde pgAdmin o herramientas BI de terceros para
+-- explorar el datamart sin escribir SQL.
 -- ============================================================
 
 CREATE OR REPLACE VIEW v_resumen_diario_especialidad AS

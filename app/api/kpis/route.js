@@ -1,6 +1,29 @@
+/**
+ * Endpoint: GET /api/kpis
+ * ---------------------------------------------------------------
+ * Devuelve los KPIs ejecutivos agregados de la tabla de hechos
+ * (espera media/máxima, tasas de cancelación y atención, duración
+ * media, totales por estado y nº de citas retrasadas).
+ *
+ * Acepta los filtros estándar de la plataforma vía querystring:
+ *   fechaInicio, fechaFin, especialidad, medico, sala
+ *
+ * Implementación:
+ *  - Una única query con agregaciones FILTER (WHERE …) para evitar
+ *    múltiples scans de fact_citas y minimizar latencia.
+ *  - NULLIF() en los denominadores protege frente a divisiones por
+ *    cero cuando el filtro deja un subconjunto vacío.
+ *  - Los JOINs con las dimensiones se necesitan para que las
+ *    cláusulas WHERE de filtros (codigo de especialidad, médico y
+ *    sala) puedan resolverse contra los códigos de negocio.
+ */
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { parseFilters, buildWhereClause } from '@/lib/filters';
+
+// Forzamos render dinámico: la respuesta depende de los searchParams
+// y nunca debe cachearse como contenido estático durante el build.
+export const dynamic = 'force-dynamic';
 
 export async function GET(req) {
   try {
@@ -30,6 +53,7 @@ export async function GET(req) {
       FROM fact_citas fc
       JOIN dim_especialidad de ON fc.especialidad_id = de.especialidad_id
       JOIN dim_medico dm ON fc.medico_id = dm.medico_id
+      JOIN dim_sala ds ON fc.sala_id = ds.sala_id
       ${where}
     `;
 

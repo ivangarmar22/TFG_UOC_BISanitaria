@@ -1,8 +1,24 @@
+/**
+ * KPICard: tarjeta de indicador con semáforo opcional.
+ *
+ * Acepta `valor` como número o como string ya formateado. Si llega
+ * un número, lo formatea con fmtAuto() (es-ES); si llega un string,
+ * se renderiza tal cual. Esto permite que las páginas pasen valores
+ * pre-formateados con fmtInt/fmtDec/fmtNum sin necesidad de un
+ * segundo procesamiento aquí.
+ *
+ * El estado del semáforo (`status`) lo decide la página padre a
+ * partir de los umbrales configurables del store. KPICard solo se
+ * encarga de pintar los colores asociados.
+ */
 'use client';
 
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { fmtAuto } from '@/lib/format';
 
+// Mapeo de estado → estilos Tailwind. Centralizar este mapa permite
+// cambiar la paleta de un único sitio si en el futuro se añade un
+// modo oscuro o un tema corporativo distinto.
 const STATUS_CONFIG = {
   ok:       { bg: 'bg-emerald-50',  border: 'border-emerald-200', icon: 'text-emerald-500', label: 'En objetivo' },
   warning:  { bg: 'bg-amber-50',    border: 'border-amber-200',   icon: 'text-amber-500',   label: 'Atención' },

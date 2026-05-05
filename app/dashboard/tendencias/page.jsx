@@ -1,3 +1,15 @@
+/**
+ * Página: Tendencias temporales (ruta /dashboard/tendencias)
+ * ---------------------------------------------------------------
+ * Tres gráficos de evolución mensual:
+ *   1. Volumen de citas (área): total vs. atendidas
+ *   2. Espera media (línea)
+ *   3. Tasa de cancelación (línea)
+ *
+ * Los datos vienen ya agregados por mes desde /api/tendencia, por
+ * lo que el componente solo se encarga de adaptarlos al formato
+ * que esperan los charts (`periodo` corto tipo «Ene 24»).
+ */
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
@@ -18,6 +30,10 @@ export default function Tendencias() {
     queryFn: () => fetch(`/api/tendencia?${queryString}`).then((r) => r.json()),
   });
 
+  // Adaptamos el resultado del endpoint al formato del chart.
+  // El periodo «Ene 24» (3 letras + 2 dígitos del año) es lo
+  // suficientemente corto para no solapar etiquetas en el eje X
+  // aunque haya 24 meses de datos.
   const chartData = (data || []).map((t) => ({
     periodo: `${t.nombre_mes.slice(0, 3)} ${String(t.anio).slice(2)}`,
     total: Number(t.total_citas) || 0,

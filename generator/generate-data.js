@@ -37,6 +37,17 @@ const CONFIG = {
 // =============================================================
 // DATOS MAESTROS
 // =============================================================
+//
+// Estos arrays/objetos definen la "verdad" del dominio simulado.
+// Cualquier cambio aquí se propaga al dataset al regenerar:
+//   - ESPECIALIDADES: catálogo + peso de demanda + duración media
+//   - EDAD_POR_ESPECIALIDAD: distribución de edades coherente
+//   - ESTACIONALIDAD: factor multiplicador mensual por especialidad
+//     (gripe en invierno, alergias en primavera, traumatología en
+//     verano por accidentes deportivos, etc.)
+//   - FACTOR_DIA_SEMANA: lunes y viernes con mayor demanda
+//   - HORARIOS_MAÑANA / TARDE: slots cada 15 min
+//   - FESTIVOS: días sin actividad
 
 // 12 especialidades con peso de demanda (distribución realista del SNS)
 const ESPECIALIDADES = [
@@ -103,6 +114,12 @@ const FESTIVOS = [
 // UTILIDADES
 // =============================================================
 
+/**
+ * Selección aleatoria ponderada. Recorre el array sumando pesos y
+ * devuelve el primer elemento cuyo peso acumulado supera el azar.
+ * Es la base de todas las decisiones probabilísticas del generador
+ * (especialidad, motivo de cancelación, tipo de contrato del médico…).
+ */
 function weightedRandom(items, weightFn) {
   const weights = items.map(weightFn);
   const total = weights.reduce((a, b) => a + b, 0);
@@ -352,24 +369,43 @@ function genCitas(tiempos, medicos, pacientes, especialidades, salas) {
         estado = 'atendida';
       }
 
-      // Tiempos realistas
+      // Generación de tiempos realistas para citas atendidas.
+      // Solo se calculan estas métricas cuando la cita ocurrió;
+      // cancelaciones y no-shows quedan con NULL en estos campos
+      // (lo que el ETL valida como esperado y el dashboard
+      // interpreta como "sin dato").
       let horaLlegada = null, horaAtencion = null, horaFinAtencion = null;
       let esperaMin = null, duracionReal = null, desviacion = null, retraso = null;
 
       if (estado === 'atendida') {
+        // El paciente puede llegar entre 10 min antes y 15 min
+        // tarde. Solo el retraso (positivo) se contabiliza como
+        // retraso_paciente_min; las llegadas anticipadas no.
         const minLlegada = faker.number.int({ min: -10, max: 15 });
         horaLlegada = addMinutes(horaCitada, minLlegada);
         retraso = Math.max(0, minLlegada);
 
+        // Espera base ≈ 30% de la duración prevista; se incrementa
+        // en franjas conocidas como cuello de botella:
+        //   - media mañana (10-12h): acumulación
+        //   - media tarde (15-16h): apertura post-comida
+        //   - lunes: efecto «inicio de semana»
         const horaNum = parseInt(horaCitada.split(':')[0]);
         let esperaBase = esp.duracion * 0.3;
         if (horaNum >= 10 && horaNum <= 12) esperaBase *= 1.5;
         if (horaNum >= 15 && horaNum <= 16) esperaBase *= 1.3;
         if (diaSem === 1) esperaBase *= 1.4;
 
+        // Sumamos ruido [-3, +10] min y truncamos en 0 para evitar
+        // esperas negativas. Redondeamos a 2 decimales para encajar
+        // con la columna NUMERIC(6,2) del schema.
         esperaMin = Math.max(0, Math.round((esperaBase + faker.number.float({ min: -3, max: 10 })) * 100) / 100);
         horaAtencion = addMinutes(horaCitada, Math.round(esperaMin));
 
+        // Duración real = duración esperada + ruido [-5, +10] min,
+        // mínimo 5 min. La desviación (real − esperada) alimenta el
+        // KPI de duración y permite detectar especialidades cuyo
+        // estándar no se ajusta a la realidad.
         duracionReal = Math.max(5, Math.round((esp.duracion + faker.number.float({ min: -5, max: 10 })) * 100) / 100);
         horaFinAtencion = addMinutes(horaAtencion, Math.round(duracionReal));
         desviacion = Math.round((duracionReal - esp.duracion) * 100) / 100;

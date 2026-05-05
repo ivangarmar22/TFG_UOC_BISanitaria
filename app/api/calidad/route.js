@@ -1,3 +1,18 @@
+/**
+ * Endpoint: GET /api/calidad
+ * ---------------------------------------------------------------
+ * Devuelve la última evaluación de cada par (tabla, métrica) de
+ * data_quality_log. El ETL inserta una nueva fila por cada métrica
+ * en cada ejecución; aquí sólo nos interesa el estado actual.
+ *
+ * DISTINCT ON (PostgreSQL) + ORDER BY ... fecha_evaluacion DESC
+ * es la forma idiomática de obtener «la fila más reciente por
+ * grupo» en una sola pasada (más eficiente que un subquery con
+ * MAX(fecha) o una window function).
+ *
+ * No acepta filtros: refleja el estado del datamart, no el de un
+ * subconjunto filtrado de citas.
+ */
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 

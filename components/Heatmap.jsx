@@ -1,13 +1,30 @@
+/**
+ * Heatmap: mapa de calor de carga de citas por día y hora.
+ *
+ * No usamos una librería externa porque la cuadrícula es pequeña
+ * (6 días × 12 horas = 72 celdas) y CSS Grid resuelve el layout sin
+ * necesidad de SVG. Las celdas son divs con color de fondo, lo que
+ * permite hover y tooltips nativos sin sobrecargar el bundle.
+ *
+ * El gradiente azul se calcula en `getColor()` a partir del ratio
+ * value/max: 5 niveles más el slate-50 para celdas vacías.
+ */
 'use client';
 
 import { Fragment } from 'react';
 import { fmtInt, fmtNum } from '@/lib/format';
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-// Horas del centro: mañana 8-14, tarde 15-19. Aunque las 14:00 son la última franja
-// de la mañana, hay citas en ese slot y deben mostrarse.
+
+// Horas del centro: mañana 8-14, tarde 15-19. La última franja de la
+// mañana cae en 14:00; aunque ya es hora de cierre, aún recibe citas
+// y debe aparecer en el heatmap.
 const HORAS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
+// Devuelve la clase Tailwind correspondiente al ratio value/max.
+// Mantenemos el escalonado en 5 tramos discretos en lugar de un
+// gradiente continuo porque facilita la lectura del mapa: el ojo
+// distingue 5 niveles mejor que 100 tonos casi idénticos.
 function getColor(value, max) {
   if (!value || value === 0 || !max) return 'bg-slate-50';
   const ratio = value / max;
@@ -23,12 +40,18 @@ export function Heatmap({ data }) {
     return <div className="text-center text-slate-400 py-10">Sin datos</div>;
   }
 
+  // Pre-indexamos en un mapa {dia_semana_hora -> row} para acceder
+  // en O(1) durante el render de cada celda. Sin esto, cada celda
+  // haría un .find() sobre 72 elementos: tolerable, pero la
+  // pre-indexación deja el render explícito y rápido.
   const lookup = {};
   for (const row of data) {
     const key = `${row.dia_semana}_${row.hora}`;
     lookup[key] = row;
   }
 
+  // El máximo se usa como referencia para el gradiente. Si no hay
+  // datos, max queda en 0 y todas las celdas saldrán en gris claro.
   const totals = data.map(r => Number(r.total_citas) || 0);
   const max = totals.length > 0 ? Math.max(...totals) : 0;
 

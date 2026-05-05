@@ -50,7 +50,11 @@ class ETLPipeline {
     console.log('✓ Desconectado de PostgreSQL');
   }
 
-  // EXTRACT
+  // EXTRACT — lee un CSV del directorio data/ y lo convierte a un
+  // array de objetos. Las columnas se infieren de la primera fila
+  // (`columns: true`); se ignoran líneas vacías y se trimean
+  // valores. La operación es síncrona porque los CSVs caben en
+  // memoria (~5 MB el más grande).
   extract(filename) {
     const filepath = path.join(DATA_DIR, filename);
     if (!fs.existsSync(filepath)) {
@@ -62,7 +66,13 @@ class ETLPipeline {
     return records;
   }
 
-  // TRANSFORM
+  // TRANSFORM — aplica las reglas de validación de la tabla, separa
+  // registros válidos de rechazados y normaliza tipos:
+  //   - cadenas vacías y "null" → null
+  //   - "true" / "false" → boolean
+  // La validación devuelve `true` o un mensaje de error que se
+  // acumula en `errors`. Si hay rechazos se loguean los primeros 3
+  // para depuración sin saturar la consola.
   transform(records, tableName, rules) {
     const valid = [];
     const rejected = [];
@@ -95,7 +105,13 @@ class ETLPipeline {
     return { valid, rejected };
   }
 
-  // LOAD
+  // LOAD — inserta los registros válidos en la tabla destino en
+  // lotes de BATCH_SIZE filas. Construye un único INSERT por lote
+  // con N×M placeholders ($1, $2, …) en lugar de N inserts: reduce
+  // drásticamente el round-trip a la base de datos.
+  // ON CONFLICT DO NOTHING hace que la operación sea idempotente:
+  // si el ETL se relanza con datos parcialmente cargados, no falla
+  // por claves duplicadas (clave surrogate viene del CSV).
   async load(records, tableName, columns) {
     if (records.length === 0) return 0;
     let loaded = 0;
@@ -138,7 +154,16 @@ class ETLPipeline {
     }
   }
 
-  // QUALITY EVAL
+  // QUALITY EVAL — ejecuta cuatro métricas sobre el datamart ya
+  // poblado y deja el resultado en data_quality_log con un estado
+  // ok/warning/critical según el umbral configurado.
+  //
+  // Las cuatro dimensiones de calidad evaluadas siguen el marco
+  // clásico de gobernanza de datos:
+  //   - completitud: % campos clave no nulos donde se esperan
+  //   - consistencia: reglas de negocio (hora_atencion ≥ hora_citada)
+  //   - unicidad: % códigos únicos en la dimensión paciente
+  //   - frescura: horas desde la última carga (recencia del dato)
   async evaluarCalidad() {
     console.log('\n── Evaluación de Calidad de Datos ──');
     const checks = [
@@ -168,18 +193,21 @@ class ETLPipeline {
       },
     ];
 
+    // Las métricas tienen dos sentidos opuestos:
+    //   - frescura: cuanto MÁS BAJO el valor (horas), mejor.
+    //     warning si supera el umbral; critical si lo dobla.
+    //   - resto (porcentajes): cuanto MÁS ALTO, mejor.
+    //     warning si está al 90% del umbral; critical si por debajo.
     for (const check of checks) {
       try {
         const res = await this.client.query(check.sql);
         const valor = parseFloat(res.rows[0]?.val || 0);
         let estado;
         if (check.metrica === 'frescura') {
-          // Cuanto más bajo el valor, mejor (horas desde la última carga).
           if (valor <= check.umbral) estado = 'ok';
           else if (valor <= check.umbral * 2) estado = 'warning';
           else estado = 'critical';
         } else {
-          // Cuanto más alto el valor, mejor (porcentajes).
           if (valor >= check.umbral) estado = 'ok';
           else if (valor >= check.umbral * 0.9) estado = 'warning';
           else estado = 'critical';
@@ -287,6 +315,13 @@ async function main() {
       { file: 'fact_citas.csv', table: 'fact_citas' },
     ];
 
+    // Estrategia "full refresh": antes de cada carga truncamos la
+    // tabla. Es aceptable para un datamart de demostración con
+    // ~55K registros y elimina la complejidad de detectar deltas.
+    // En un escenario productivo con carga incremental haría falta
+    // un mecanismo de SCD (Slowly Changing Dimensions) y MERGE.
+    // El CASCADE propaga el truncado a fact_citas si truncamos una
+    // dimensión, manteniendo la integridad referencial.
     for (const step of pipeline) {
       console.log(`\n── ${step.table.toUpperCase()} ──`);
       await etl.client.query(`TRUNCATE TABLE ${step.table} CASCADE`);

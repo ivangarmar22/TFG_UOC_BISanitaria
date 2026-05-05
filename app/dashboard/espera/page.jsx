@@ -1,3 +1,19 @@
+/**
+ * Página: Análisis de tiempos de espera (ruta /dashboard/espera)
+ * ---------------------------------------------------------------
+ * Diagnóstico operativo de la espera de pacientes:
+ *   - Mapa de calor de carga horaria (día × hora) para detectar
+ *     cuellos de botella y franjas saturadas
+ *   - Ranking de especialidades por espera media con código de
+ *     color (verde/azul/ámbar/rojo)
+ *   - Tabla detalle con todas las métricas por especialidad
+ *
+ * El umbral de 15 min es el de referencia clínica habitual: por
+ * encima se considera que la cita ha sufrido un retraso operativo.
+ * Los umbrales de la escala de color están fijos en esta vista
+ * (no son los del semáforo del Resumen) porque se trata de un
+ * análisis técnico, no de una alerta ejecutiva.
+ */
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +26,8 @@ import {
 } from 'recharts';
 import { fmtInt, fmtNum, axisTick } from '@/lib/format';
 
+// Escala discreta de color para barras y celdas de la tabla.
+// Cuatro tramos: ≤10 verde, ≤15 azul, ≤20 ámbar, >20 rojo.
 function colorPorEspera(min) {
   const v = Number(min) || 0;
   if (v <= 10) return '#10b981';

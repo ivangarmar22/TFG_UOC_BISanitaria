@@ -1,3 +1,21 @@
+/**
+ * Página: Panel de calidad de datos (ruta /dashboard/calidad)
+ * ---------------------------------------------------------------
+ * Refleja el estado del datamart según las cuatro métricas que el
+ * pipeline ETL evalúa al final de cada carga:
+ *
+ *   - Completitud  → % campos clave no nulos
+ *   - Consistencia → reglas de coherencia (hora_atencion ≥ hora_citada…)
+ *   - Unicidad     → ausencia de duplicados en dimensiones
+ *   - Frescura     → horas desde la última carga
+ *
+ * El panel se alimenta de data_quality_log (vía /api/calidad), que
+ * guarda histórico de evaluaciones; el endpoint devuelve solo la
+ * última de cada métrica usando DISTINCT ON.
+ *
+ * Esta vista, originalmente prevista para PEC4 según el plan, se
+ * adelantó a PEC3 por considerarse parte natural del datamart.
+ */
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
