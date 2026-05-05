@@ -1,0 +1,33 @@
+{
+  "name": "tfg-bi-sanitaria",
+  "version": "0.3.0",
+  "description": "Plataforma BI para análisis de citas, tiempos de espera y optimización de recursos en un entorno sanitario",
+  "author": "Iván García Martín",
+  "license": "CC-BY-NC-ND-3.0",
+  "scripts": {
+    "generate-data": "node generator/generate-data.js",
+    "etl": "node etl/load-data.js",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@faker-js/faker": "^9.0.0",
+    "@tanstack/react-query": "^5.50.0",
+    "csv-parse": "^5.5.0",
+    "lucide-react": "^0.400.0",
+    "next": "^14.2.0",
+    "pg": "^8.12.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "recharts": "^2.12.0",
+    "zod": "^3.23.0",
+    "zustand": "^4.5.0"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.0",
+    "postcss": "^8.4.0",
+    "tailwindcss": "^3.4.0"
+  }
+}
